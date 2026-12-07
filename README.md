@@ -10,3 +10,6 @@ Start: pip install -r requirements.txt; python app.py. No secrets needed for ope
 
 
 Optional actual market lines: register a free key at https://the-odds-api.com/ and set ODDS_API_KEY only in Render's environment settings. The provider permits user-facing display, not a raw redistribution feed. Open market lines within a game; only today's uniquely matched events are queried. Default is three categories, one US region, cached for an hour. ODDS_MONTHLY_CREDIT_LIMIT defaults to 400 as a local additional limit; actual provider quota applies. ODDS_EXPANDED_MARKETS=1 enables more categories and uses more credits. No paid subscription is activated by this code. Render startup validates one million draws and prewarms NBA and NFL schedules and the first matchup when available.
+
+
+Version 0.3: editorial blue/black game lobby, independently linkable team and player views (hash navigation), per-stat descending projection rankings, inline last-five values, detailed player log pages, team W/L history, search and pagination. Rankings describe model performance estimates, not sportsbook value or calibrated probability. Free hosting and feed limitations remain unchanged.
