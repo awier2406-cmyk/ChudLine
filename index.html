@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CHUDLINE | Sports Analytics</title>
+<style>
+:root{color-scheme:dark;--bg:#080c14;--panel:#111b2a;--edge:#26374d;--blue:#4299ff;--muted:#a0afc3}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#edf5ff;font:15px system-ui,sans-serif}header{border-bottom:1px solid var(--edge);padding:28px max(20px,calc((100vw - 1150px)/2));background:#0e1727}h1{font-size:38px;font-weight:900;letter-spacing:4px;margin:0;color:var(--blue)}h2{font-size:26px;margin:14px 0}h3{margin:0 0 10px}p{line-height:1.55;color:var(--muted)}main{max-width:1150px;margin:auto;padding:24px 20px 60px}nav,.controls{display:flex;flex-wrap:wrap;gap:9px;margin:18px 0;align-items:center}button,input{font:inherit;color:inherit;background:#111d30;border:1px solid #324964;padding:11px 16px;border-radius:8px}button{cursor:pointer}button.active,button.primary{background:#1761c1;border-color:#4299ff;color:white}button:disabled{opacity:.5;cursor:wait}.notice,.card{background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:20px;margin:14px 0}.notice{border-left:4px solid var(--blue)}.meta,small{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.stat{border:1px solid var(--edge);border-radius:9px;padding:14px;background:#0b1320}.value{font-size:26px;color:#82bbff;font-weight:700}.player{border-top:1px solid var(--edge);padding:16px 0}.tag{color:#9ecaff;font-size:12px;letter-spacing:1px;font-weight:700}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:390px}td,th{padding:9px;text-align:right;border-bottom:1px solid var(--edge)}td:first-child,th:first-child{text-align:left}a{color:#8ec7ff}footer{padding:22px 0;color:var(--muted);font-size:12px}label{color:var(--muted)}@media(max-width:540px){h1{font-size:30px}main{padding:16px}button,input{padding:9px 10px}.card{padding:14px}}
+</style></head>
+<body><header><h1>CHUDLINE</h1><p style="margin:5px 0 0">NIGHTLY SPORTS INTELLIGENCE · PROTOTYPE</p></header>
+<main><nav id="tabs" aria-label="Sports"></nav><div class="controls"><label for="date">Game date (CT)</label><input type="date" id="date"><button id="refresh">Refresh</button><label><input id="demo" type="checkbox"> Synthetic demo</label></div>
+<div class="notice" id="notice" role="status"></div><h2 id="heading"></h2><div id="games"></div>
+<footer>CHUDLINE prototype. No wagering recommendations. Simulations are illustrative and uncalibrated; a million draws do not establish predictive accuracy.</footer>
+</main>
+<script>
+"use strict";
+const sports=["NBA","NHL","NFL","NCAA Football","NCAA Basketball"];
+let sport=sports[0], serial=0;
+const el=id=>document.getElementById(id);
+const add=(parent,tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;parent.appendChild(n);return n};
+const now=new Date(), parts=new Intl.DateTimeFormat("en-US",{timeZone:"America/Chicago",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now);
+const part=t=>parts.find(p=>p.type===t).value;
+el("date").value=part("year")+"-"+part("month")+"-"+part("day");
+function tabs(){el("tabs").replaceChildren();sports.forEach(s=>{const b=add(el("tabs"),"button",s,s===sport?"active":"");b.setAttribute("aria-pressed",String(s===sport));b.onclick=()=>{sport=s;tabs();load()}})}
+function simulate(vals, callback){
+ const code='onmessage=e=>{const a=e.data;const n=1000000,m=a.reduce((x,y)=>x+y,0)/a.length,v=a.reduce((x,y)=>x+(y-m)**2,0)/Math.max(1,a.length-1),sd=Math.sqrt(0.8*v+0.2*Math.max(1,m));let state=123456789;const rand=()=>{state=(Math.imul(1664525,state)+1013904223)>>>0;return (state+1)/4294967297};let sum=0,draws=new Float32Array(n);for(let i=0;i<n;i++){const z=Math.sqrt(-2*Math.log(rand()))*Math.cos(2*Math.PI*rand());let x=Math.max(0,m+sd*z);sum+=x;draws[i]=x}draws.sort();postMessage({n,mean:sum/n,lo:draws[Math.floor(n*.1)],hi:draws[Math.floor(n*.9)]})}';
+ const u=URL.createObjectURL(new Blob([code],{type:"text/javascript"})),w=new Worker(u);
+ w.onmessage=e=>{w.terminate();URL.revokeObjectURL(u);callback(e.data)};
+ w.onerror=()=>{w.terminate();URL.revokeObjectURL(u);callback(null)};
+ w.postMessage(vals);
+}
+function renderPlayer(parent,p){
+ const d=add(parent,"div",null,"player");
+ add(d,"h3",p.name||"Unnamed player");
+ add(d,"div","Availability: "+(p.status||"UNKNOWN")+" · Injury: "+(p.injury||"Not supplied"),"meta");
+ add(d,"p","Opponent history: "+(p.opponent_history?JSON.stringify(p.opponent_history):"Not supplied"));
+ const metrics=Object.entries(p.recent||{}).filter(([k,a])=>Array.isArray(a)&&a.length===5&&a.every(v=>Number.isFinite(v)&&v>=0));
+ if(!metrics.length){add(d,"p","No valid last-five game log available.");return}
+ const wrap=add(d,"div",null,"tablewrap"),table=add(wrap,"table"),head=add(table,"tr");
+ ["Stat","Game 1","Game 2","Game 3","Game 4","Game 5"].forEach(x=>add(head,"th",x));
+ metrics.forEach(([k,a])=>{const r=add(table,"tr");add(r,"td",k);a.forEach(x=>add(r,"td",x))});
+ const b=add(d,"button","Run 1,000,000 trials per stat","primary");b.style.margin="16px 0";
+ const out=add(d,"div",null,"grid");
+ b.onclick=async()=>{b.disabled=true;out.replaceChildren();for(const [k,a] of metrics){const box=add(out,"div",null,"stat");add(box,"div",k,"tag");const value=add(box,"div","Calculating…","value");await new Promise(resolve=>simulate(a,r=>{if(r){value.textContent=r.mean.toFixed(1);add(box,"div","10th–90th percentile: "+r.lo.toFixed(1)+"–"+r.hi.toFixed(1),"meta");add(box,"small",r.n.toLocaleString()+" actual trials · recent-five model")}else{value.textContent="Failed"}resolve()}))}b.disabled=false};
+}
+async function load(quiet=false){
+ const token=++serial;const date=el("date").value,demo=el("demo").checked;
+ el("heading").textContent=sport+" · "+date;
+ if(!quiet){el("notice").textContent="Loading slate…";el("games").replaceChildren()}
+ try{
+  const r=await fetch("/api/slate?"+new URLSearchParams({sport,date,demo:demo?"1":"0"}),{cache:"no-store"});
+  if(!r.ok)throw Error("HTTP "+r.status);
+  const data=await r.json();if(token!==serial)return;
+  const msg=data.mode==="DEMO"?"DEMO MODE — teams, players and statistics below are synthetic. No real games or injury reports are implied.":data.mode==="SNAPSHOT"?"DATA SNAPSHOT — Source: "+data.source+" · Feed timestamp: "+data.updated+". Check freshness before use.":"LIVE FEED NOT CONNECTED — schedules, rosters, injuries, weather and historical stats are unavailable. No real player projections are shown. Enable Synthetic demo to explore the interface and simulation.";
+  el("notice").textContent=msg+" · Checked "+new Date().toLocaleTimeString("en-US",{timeZone:"America/Chicago"})+" CT";
+  const key=JSON.stringify(data);if(quiet&&el("games").dataset.key===key)return;el("games").dataset.key=key;el("games").replaceChildren();
+  if(!data.games.length){const c=add(el("games"),"section",null,"card");add(c,"h3","No verified slate available");add(c,"p","A missing feed does not mean there are no games scheduled.");return}
+  for(const g of data.games){const c=add(el("games"),"section",null,"card");add(c,"div",data.mode,"tag");add(c,"h2",g.away+" @ "+g.home);add(c,"p",(g.start||"Time unavailable")+" · Weather: "+(g.weather||"Not supplied"));if(!g.players?.length)add(c,"p","No verified player roster supplied.");else g.players.forEach(p=>renderPlayer(c,p))}
+ }catch(e){if(token===serial){el("notice").textContent="Unable to retrieve slate. Try Refresh. Previously displayed data may be stale."}}
+}
+el("refresh").onclick=()=>load();el("date").onchange=()=>load();el("demo").onchange=()=>load();tabs();load();setInterval(()=>load(true),60000);
+</script></body></html>
