@@ -1,1 +1,1 @@
-# Uses Python 3.11+ standard library only. No third-party packages required.
+numpy==2.2.6
