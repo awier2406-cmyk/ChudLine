@@ -173,7 +173,7 @@ def forms(games,team,day):
 def slate(sport,day):
     su,_,_,_=urls(sport,day)
     meta=source_file(su,300 if sport=="NFL" else 900)
-    out={"sport":sport,"date":day,"source":"nflverse" if sport=="NFL" else "SportsDataverse","source_info":[info(meta,"Schedule")],"games":[],"mode":"LOADING" if meta.get("busy") else "UNAVAILABLE","odds_configured":False}
+    out={"sport":sport,"date":day,"source":"nflverse" if sport=="NFL" else "SportsDataverse","source_info":[info(meta,"Schedule")],"games":[],"mode":"LOADING" if meta.get("busy") else "UNAVAILABLE","odds_configured":bool(os.getenv("ODDS_API_KEY"))}
     if not meta.get("path"): return out
     sched=schedule(sport,meta)
     if not sched:
@@ -301,3 +301,32 @@ def game_detail(sport,day,gid):
         DETAILS[key]=out
         while len(DETAILS)>10: DETAILS.popitem(last=False)
     return out
+
+
+def warmup():
+    """Validate the simulation and prefetch a small default slate on startup."""
+    try:
+        test=simulation((1.,2.,3.,4.,5.))
+        assert test["trials"]==1_000_000 and sum(c for _,c in test["distribution"])==1_000_000 and 2.98<test["mean"]<3.02
+        print("CHUDLINE self-test: 1,000,000 simulation draws validated.",flush=True)
+        day=current_day()
+        for sport in ("NBA","NFL"):
+            stop=time.monotonic()+65
+            while time.monotonic()<stop:
+                d=slate(sport,day)
+                if d["mode"]=="DATA":
+                    print("CHUDLINE warmup:",sport,"schedule games",len(d["games"]),flush=True)
+                    if d["games"]:
+                        gid=d["games"][0]["id"]
+                        while time.monotonic()<stop:
+                            g=game_detail(sport,day,gid)
+                            if g["mode"]=="DATA" and g["players"]:
+                                print("CHUDLINE warmup:",sport,"players",len(g["players"]),"simulated draws",g.get("simulation_count",0),flush=True)
+                                break
+                            if g["mode"]=="UNAVAILABLE": break
+                            time.sleep(3)
+                    break
+                if d["mode"]=="UNAVAILABLE": break
+                time.sleep(3)
+    except Exception as exc:
+        print("CHUDLINE warmup could not complete:",type(exc).__name__,flush=True)

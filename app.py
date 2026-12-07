@@ -5,7 +5,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
-from engine import SPORTS, slate, game_detail, current_day
+from engine import SPORTS, slate, game_detail, current_day, warmup
+from market import view as market_view
+import threading
 ROOT=Path(__file__).resolve().parent
 
 class Handler(BaseHTTPRequestHandler):
@@ -24,8 +26,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         u=urlparse(self.path)
         if u.path=="/": return self.send_data((ROOT/"index.html").read_bytes(),"text/html; charset=utf-8")
-        if u.path=="/health": return self.js({"status":"ok","service":"CHUDLINE","version":"0.2.0","historical_sources":["nflverse","SportsDataverse"],"sportsbook_feed_configured":bool(os.getenv("ODDS_API_KEY"))})
-        if u.path not in ("/api/slate","/api/game"): return self.js({"error":"Not found"},404)
+        if u.path=="/health": return self.js({"status":"ok","service":"CHUDLINE","version":"0.2.1","historical_sources":["nflverse","SportsDataverse"],"sportsbook_feed_configured":bool(os.getenv("ODDS_API_KEY"))})
+        if u.path not in ("/api/slate","/api/game","/market-view"): return self.js({"error":"Not found"},404)
         q=parse_qs(u.query)
         sport=q.get("sport",["NBA"])[0]
         day=q.get("date",[current_day()])[0]
@@ -39,10 +41,12 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 gid=q.get("id",[""])[0]
                 if not gid or len(gid)>40: return self.js({"error":"Missing game id"},400)
+                if u.path=="/market-view": return self.send_data(market_view(sport,day,gid).encode(),"text/html; charset=utf-8")
                 result=game_detail(sport,day,gid)
             return self.js(result)
         except Exception as e:
             print("Dashboard error:",type(e).__name__,str(e)[:250],flush=True)
             return self.js({"mode":"ERROR","message":"Data could not be processed. Refresh later; no missing values are estimated."},503)
 if __name__=="__main__":
+    threading.Thread(target=warmup,daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0",int(os.environ.get("PORT","8000"))),Handler).serve_forever()
